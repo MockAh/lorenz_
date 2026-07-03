@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visualizador 3D del Atractor de Lorenz</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: Arial, Helvetica, sans-serif; }
+        #info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            background: rgba(0,0,0,0.6);
+            padding: 12px 20px;
+            border-radius: 8px;
+            pointer-events: none;
+            z-index: 10;
+            font-size: 14px;
+            border-left: 4px solid #00ffff;
+        }
+        #pause-btn {
+            position: absolute;
+            bottom: 30px;
+            left: 30px;
+            z-index: 10;
+            padding: 12px 24px;
+            background: #1a1a2e;
+            color: white;
+            border: 1px solid #00ffff;
+            border-radius: 30px;
+            cursor: pointer;
+            font-weight: bold;
+            letter-spacing: 1px;
+            transition: 0.3s;
+            pointer-events: auto;
+        }
+        #pause-btn:hover {
+            background: #00ffff;
+            color: #1a1a2e;
+            box-shadow: 0 0 20px #00ffff88;
+        }
+        #leyenda {
+            position: absolute;
+            bottom: 30px;
+            right: 30px;
+            color: #aaa;
+            background: rgba(0,0,0,0.5);
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 12px;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .punto-rojo { color: #ff3333; font-weight: bold; }
+        .amarillo { color: #ffcc00; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div id="info">
+        <strong>🌀 Atractor de Lorenz</strong><br>
+        <span style="color:#ff3333;">●</span> Centros inestables (puntos fijos) <br>
+        <span style="color:#ffcc00;">●</span> Posición actual (nunca se repite)
+    </div>
+    <div id="leyenda">Arrastra para girar | Rueda para zoom</div>
+    <button id="pause-btn">⏸️ Pausar</button>
+
+    <!-- Cargamos Three.js y los controles desde CDN -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        // ----- 1. IMPORTACIÓN DE LIBRERÍAS -----
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // ----- 2. CONFIGURACIÓN DE LA ESCENA 3D -----
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0a0a1a); // Azul oscuro espacial
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(30, 25, 40); // Vista privilegiada de la mariposa
+        camera.lookAt(0, 0, 20);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.body.appendChild(renderer.domElement);
+
+        // Controles para interactuar en 3D
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.target.set(0, 0, 20);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.autoRotate = false;
+        controls.update();
+
+        // ----- 3. LUCES (para que la esfera se vea volumétrica) -----
+        const ambientLight = new THREE.AmbientLight(0x404060);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
+        dirLight.position.set(10, 30, 20);
+        scene.add(dirLight);
+        const backLight = new THREE.DirectionalLight(0x4488ff, 0.5);
+        backLight.position.set(-20, -10, -20);
+        scene.add(backLight);
+
+        // ----- 4. ELEMENTOS DE REFERENCIA (Grid y ejes) -----
+        const gridHelper = new THREE.GridHelper(60, 20, 0x4466ff, 0x224488);
+        gridHelper.position.y = -5;
+        scene.add(gridHelper);
+
+        // Un pequeño sistema de ejes para orientación
+        // const axesHelper = new THREE.AxesHelper(15);
+        // scene.add(axesHelper);
+
+        // ----- 5. LOS DOS "CENTROS" (PUNTOS FIJOS INESTABLES) -----
+        // Parámetros clásicos: sigma=10, rho=28, beta=8/3
+        const beta = 8/3;
+        const rho = 28;
+        // sqrt(beta * (rho - 1)) = sqrt((8/3)*27) = sqrt(72) ≈ 8.485
+        const centroX = Math.sqrt(beta * (rho - 1)); // 8.485
+        
+        // Función para crear una esfera roja brillante en un punto dado
+        function crearCentro(x, y, z) {
+            const geometry = new THREE.SphereGeometry(0.6, 16, 16);
+            const material = new THREE.MeshStandardMaterial({
+                color: 0xff3333,
+                emissive: 0xff0000,
+                emissiveIntensity: 0.5
+            });
+            const sphere = new THREE.Mesh(geometry, material);
+            sphere.position.set(x, y, z);
+            scene.add(sphere);
+            
+            // Añadir un pequeño halo de puntos para que sea más visible
+            const haloGeom = new THREE.SphereGeometry(1.2, 8, 8);
+            const haloMat = new THREE.MeshBasicMaterial({
+                color: 0xff3333,
+                wireframe: true,
+                transparent: true,
+                opacity: 0.2
+            });
+            const halo = new THREE.Mesh(haloGeom, haloMat);
+            halo.position.set(x, y, z);
+            scene.add(halo);
+        }
+
+        // Centro 1 (lóbulo derecho)
+        crearCentro(centroX, centroX, rho - 1); // (8.48, 8.48, 27)
+        // Centro 2 (lóbulo izquierdo)
+        crearCentro(-centroX, -centroX, rho - 1); // (-8.48, -8.48, 27)
+        // El origen (0,0,0) también es punto fijo, pero menos relevante visualmente
+        // crearCentro(0, 0, 0); 
+
+        // ----- 6. INICIALIZACIÓN DE LA ÓRBITA -----
+        // Parámetros del sistema
+        const sigma = 10;
+        // const rho = 28; (ya definido)
+        // const beta = 8/3; (ya definido)
+        const dt = 0.008; // Paso de integración (pequeño para suavidad)
+
+        // Condición inicial (ligeramente descentrada para empezar a volar)
+        let x = 1.0, y = 1.0, z = 1.0;
+
+        // Almacenamiento de la trayectoria (máximo 3000 puntos)
+        const MAX_PUNTOS = 3000;
+        const posiciones = new Float32Array(MAX_PUNTOS * 3);
+        let contadorPuntos = 0; // Cuántos puntos llevamos dibujados
+
+        // Geometría y material de la línea (color cian neón)
+        const lineGeometry = new THREE.BufferGeometry();
+        lineGeometry.setAttribute('position', new THREE.BufferAttribute(posiciones, 3));
+        const lineMaterial = new THREE.LineBasicMaterial({ color: 0x00ffff });
+        const line = new THREE.Line(lineGeometry, lineMaterial);
+        scene.add(line);
+
+        // Esfera que representa la "cabeza" o posición actual
+        const headGeometry = new THREE.SphereGeometry(0.6, 20, 20);
+        const headMaterial = new THREE.MeshStandardMaterial({
+            color: 0xffcc00,
+            emissive: 0xff8800,
+            emissiveIntensity: 0.8
+        });
+        const headSphere = new THREE.Mesh(headGeometry, headMaterial);
+        scene.add(headSphere);
+
+        // Pequeña estela de partículas que sigue a la cabeza (opcional, para dar brillo)
+        const glowGeometry = new THREE.SphereGeometry(0.2, 8, 8);
+        const glowMaterial = new THREE.MeshBasicMaterial({ color: 0x88ddff });
+        const glowParticles = [];
+        for (let i = 0; i < 15; i++) {
+            const p = new THREE.Mesh(glowGeometry, glowMaterial);
+            p.visible = false;
+            scene.add(p);
+            glowParticles.push(p);
+        }
+        let glowIndex = 0;
+
+        // ----- 7. FUNCIÓN DEL SISTEMA DE LORENZ (Derivadas) -----
+        function derivadas(x, y, z) {
+            return [
+                sigma * (y - x),          // dx/dt
+                x * (rho - z) - y,        // dy/dt
+                x * y - beta * z          // dz/dt
+            ];
+        }
+
+        // ----- 8. INTEGRADOR RUNGE-KUTTA 4 (RK4) -----
+        function pasoRK4(x, y, z, dt) {
+            const k1 = derivadas(x, y, z);
+            const k2 = derivadas(x + 0.5 * dt * k1[0], y + 0.5 * dt * k1[1], z + 0.5 * dt * k1[2]);
+            const k3 = derivadas(x + 0.5 * dt * k2[0], y + 0.5 * dt * k2[1], z + 0.5 * dt * k2[2]);
+            const k4 = derivadas(x + dt * k3[0], y + dt * k3[1], z + dt * k3[2]);
+
+            const nx = x + (dt / 6) * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]);
+            const ny = y + (dt / 6) * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]);
+            const nz = z + (dt / 6) * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]);
+            return [nx, ny, nz];
+        }
+
+        // ----- 9. FUNCIÓN PARA AGREGAR UN PUNTO A LA TRAYECTORIA -----
+        function agregarPunto(px, py, pz) {
+            if (contadorPuntos < MAX_PUNTOS) {
+                // Si aún no hemos llenado el buffer, añadimos al final
+                const idx = contadorPuntos * 3;
+                posiciones[idx] = px;
+                posiciones[idx + 1] = py;
+                posiciones[idx + 2] = pz;
+                contadorPuntos++;
+            } else {
+                // Buffer lleno: desplazamos todo hacia la izquierda (borramos el más antiguo)
+                posiciones.copyWithin(0, 3);
+                // Añadimos el nuevo al final
+                const idx = (MAX_PUNTOS - 1) * 3;
+                posiciones[idx] = px;
+                posiciones[idx + 1] = py;
+                posiciones[idx + 2] = pz;
+            }
+            // Actualizar el rango de dibujo de la línea
+            lineGeometry.setDrawRange(0, contadorPuntos);
+            lineGeometry.attributes.position.needsUpdate = true;
+        }
+
+        // ----- 10. ESTADO DE PAUSA -----
+        let pausado = false;
+        document.getElementById('pause-btn').addEventListener('click', () => {
+            pausado = !pausado;
+            document.getElementById('pause-btn').textContent = pausado ? '▶️ Reanudar' : '⏸️ Pausar';
+        });
+
+        // ----- 11. BUCLE PRINCIPAL DE ANIMACIÓN (60 fps) -----
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (!pausado) {
+                // Avanzamos 5 pasos de integración por frame para que el movimiento se vea fluido
+                // pero sin que la simulación vaya demasiado lenta.
+                for (let i = 0; i < 6; i++) {
+                    const [nx, ny, nz] = pasoRK4(x, y, z, dt);
+                    x = nx; y = ny; z = nz;
+                    
+                    // Guardamos la nueva posición en el historial
+                    agregarPunto(x, y, z);
+                }
+
+                // Actualizamos la posición de la esfera cabeza
+                headSphere.position.set(x, y, z);
+
+                // Actualizamos la estela de partículas (efecto visual)
+                const p = glowParticles[glowIndex % glowParticles.length];
+                p.position.set(x, y, z);
+                p.visible = true;
+                // Escala aleatoria para dar sensación de chispa
+                const scale = 0.5 + Math.random() * 1.0;
+                p.scale.set(scale, scale, scale);
+                glowIndex++;
+            }
+
+            // Actualizar controles de cámara (para arrastrar suavemente)
+            controls.update();
+
+            // Renderizar la escena
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        // ----- 12. REDIMENSIONAR LA VENTANA -----
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Pequeña nota en consola
+        console.log('🌀 Atractor de Lorenz cargado. ¡Arrastra la vista con el mouse y observa los centros rojos!');
+    </script>
+</body>
+</html>

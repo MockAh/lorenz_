@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Atractor de Lorenz · Visualizador 3D</title>
+<style>
+    :root {
+        --bg-panel: rgba(8, 10, 26, 0.78);
+        --cian: #00e5ff;
+        --ambar: #ffcc00;
+        --rojo: #ff3355;
+        --magenta: #ff44dd;
+        --texto: #dfe6f5;
+        --texto-suave: #8a93ad;
+    }
+    * { box-sizing: border-box; }
+    body {
+        margin: 0;
+        overflow: hidden;
+        font-family: "Segoe UI", system-ui, Arial, sans-serif;
+        color: var(--texto);
+        background: #060714;
+    }
+    .panel {
+        position: absolute;
+        background: var(--bg-panel);
+        backdrop-filter: blur(8px);
+        border: 1px solid rgba(0, 229, 255, 0.18);
+        border-radius: 12px;
+        padding: 14px 18px;
+        z-index: 10;
+    }
+    #info {
+        top: 18px; left: 18px;
+        border-left: 3px solid var(--cian);
+        max-width: 290px;
+        font-size: 13px;
+        line-height: 1.55;
+    }
+    #info h1 { margin: 0 0 6px; font-size: 16px; letter-spacing: 0.5px; }
+    #info .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: baseline; }
+    #controles {
+        top: 18px; right: 18px;
+        width: 235px;
+        font-size: 12px;
+    }
+    #controles label {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 10px;
+        color: var(--texto-suave);
+    }
+    #controles label:first-child { margin-top: 0; }
+    #controles .valor { color: var(--cian); font-variant-numeric: tabular-nums; }
+    input[type="range"] {
+        width: 100%;
+        accent-color: var(--cian);
+        margin: 4px 0 0;
+        cursor: pointer;
+    }
+    #botones {
+        bottom: 24px; left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 10px;
+        padding: 10px 12px;
+    }
+    button {
+        padding: 10px 18px;
+        background: transparent;
+        color: var(--texto);
+        border: 1px solid rgba(0, 229, 255, 0.45);
+        border-radius: 24px;
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 13px;
+        letter-spacing: 0.4px;
+        transition: background 0.25s, color 0.25s, box-shadow 0.25s;
+    }
+    button:hover {
+        background: var(--cian);
+        color: #071022;
+        box-shadow: 0 0 18px rgba(0, 229, 255, 0.45);
+    }
+    button.activo {
+        background: var(--magenta);
+        border-color: var(--magenta);
+        color: #071022;
+        box-shadow: 0 0 18px rgba(255, 68, 221, 0.5);
+    }
+    #leyenda {
+        bottom: 24px; right: 18px;
+        color: var(--texto-suave);
+        font-size: 11px;
+        padding: 7px 14px;
+        border-radius: 20px;
+        pointer-events: none;
+    }
+    #divergencia {
+        display: none;
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid rgba(255,255,255,0.1);
+        font-size: 12px;
+    }
+    #divergencia .valor { color: var(--magenta); font-variant-numeric: tabular-nums; font-weight: 700; }
+    @media (max-width: 720px) {
+        #info { max-width: 200px; font-size: 11px; }
+        #controles { width: 190px; }
+        #leyenda { display: none; }
+    }
+</style>
+</head>
+<body>
+
+<div id="info" class="panel">
+    <h1>🌀 Atractor de Lorenz</h1>
+    <span class="dot" style="background:var(--rojo)"></span>Puntos fijos inestables C<sup>±</sup><br>
+    <span class="dot" style="background:var(--ambar)"></span>Posición actual (nunca se repite)<br>
+    <span class="dot" style="background:var(--magenta)"></span>Órbita gemela (Δ inicial = 10<sup>−4</sup>)
+    <div id="divergencia">
+        Separación entre órbitas: <span class="valor" id="dist">0.0000</span>
+    </div>
+</div>
+
+<div id="controles" class="panel">
+    <label>σ (sigma) <span class="valor" id="v-sigma">10.0</span></label>
+    <input type="range" id="s-sigma" min="1" max="20" step="0.1" value="10">
+    <label>ρ (rho) <span class="valor" id="v-rho">28.0</span></label>
+    <input type="range" id="s-rho" min="1" max="50" step="0.5" value="28">
+    <label>β (beta) <span class="valor" id="v-beta">2.67</span></label>
+    <input type="range" id="s-beta" min="0.5" max="5" step="0.01" value="2.6667">
+    <label>Velocidad <span class="valor" id="v-vel">6</span></label>
+    <input type="range" id="s-vel" min="1" max="20" step="1" value="6">
+</div>
+
+<div id="botones" class="panel">
+    <button id="btn-pausa">⏸ Pausar</button>
+    <button id="btn-reset">↺ Reiniciar</button>
+    <button id="btn-mariposa">🦋 Efecto mariposa</button>
+</div>
+
+<div id="leyenda" class="panel">Arrastra para girar · Rueda para zoom · Clic derecho para desplazar</div>
+
+<script type="importmap">
+{
+    "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ---------- ESCENA ----------
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x060714);
+scene.fog = new THREE.Fog(0x060714, 80, 220);
+
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 1000);
+camera.position.set(34, 26, 46);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0, 24);
+controls.enableDamping = true;
+controls.dampingFactor = 0.05;
+controls.update();
+
+// ---------- LUCES ----------
+scene.add(new THREE.AmbientLight(0x445070, 1.2));
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.6);
+dirLight.position.set(15, 35, 25);
+scene.add(dirLight);
+const backLight = new THREE.DirectionalLight(0x3366ff, 0.6);
+backLight.position.set(-20, -10, -25);
+scene.add(backLight);
+
+// ---------- REFERENCIA ----------
+const grid = new THREE.GridHelper(80, 24, 0x2a3a7a, 0x141c3d);
+grid.position.y = -6;
+scene.add(grid);
+
+// ---------- PARÁMETROS (mutables por sliders) ----------
+let sigma = 10, rho = 28, beta = 8 / 3;
+let pasosPorFrame = 6;
+const dt = 0.008;
+
+// ---------- PUNTOS FIJOS C± ----------
+// C± = (±√(β(ρ−1)), ±√(β(ρ−1)), ρ−1); existen solo si ρ > 1
+const grupoFijos = new THREE.Group();
+scene.add(grupoFijos);
+
+function crearEsferaFija() {
+    const g = new THREE.Group();
+    const nucleo = new THREE.Mesh(
+        new THREE.SphereGeometry(0.55, 16, 16),
+        new THREE.MeshStandardMaterial({ color: 0xff3355, emissive: 0xff0022, emissiveIntensity: 0.6 })
+    );
+    const halo = new THREE.Mesh(
+        new THREE.SphereGeometry(1.15, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xff3355, wireframe: true, transparent: true, opacity: 0.18 })
+    );
+    g.add(nucleo, halo);
+    return g;
+}
+const fijoA = crearEsferaFija();
+const fijoB = crearEsferaFija();
+grupoFijos.add(fijoA, fijoB);
+
+function actualizarPuntosFijos() {
+    if (rho > 1) {
+        const c = Math.sqrt(beta * (rho - 1));
+        fijoA.position.set(c, c, rho - 1);
+        fijoB.position.set(-c, -c, rho - 1);
+        grupoFijos.visible = true;
+    } else {
+        grupoFijos.visible = false; // solo sobrevive el origen
+    }
+}
+actualizarPuntosFijos();
+
+// ---------- DINÁMICA ----------
+function derivadas(x, y, z) {
+    return [
+        sigma * (y - x),
+        x * (rho - z) - y,
+        x * y - beta * z
+    ];
+}
+
+function pasoRK4(x, y, z) {
+    const k1 = derivadas(x, y, z);
+    const k2 = derivadas(x + 0.5 * dt * k1[0], y + 0.5 * dt * k1[1], z + 0.5 * dt * k1[2]);
+    const k3 = derivadas(x + 0.5 * dt * k2[0], y + 0.5 * dt * k2[1], z + 0.5 * dt * k2[2]);
+    const k4 = derivadas(x + dt * k3[0], y + dt * k3[1], z + dt * k3[2]);
+    return [
+        x + (dt / 6) * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]),
+        y + (dt / 6) * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]),
+        z + (dt / 6) * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2])
+    ];
+}
+
+// ---------- CLASE ÓRBITA (línea con gradiente + cabeza brillante) ----------
+const MAX_PUNTOS = 3500;
+
+class Orbita {
+    constructor(colorCabeza, colorFrente, colorCola, x0, y0, z0) {
+        this.x = x0; this.y = y0; this.z = z0;
+        this.n = 0;
+        this.colorFrente = new THREE.Color(colorFrente);
+        this.colorCola = new THREE.Color(colorCola);
+
+        this.pos = new Float32Array(MAX_PUNTOS * 3);
+        this.col = new Float32Array(MAX_PUNTOS * 3);
+
+        this.geom = new THREE.BufferGeometry();
+        this.geom.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+        this.geom.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
+        this.linea = new THREE.Line(this.geom, new THREE.LineBasicMaterial({
+            vertexColors: true, transparent: true, opacity: 0.95
+        }));
+        scene.add(this.linea);
+
+        this.cabeza = new THREE.Mesh(
+            new THREE.SphereGeometry(0.55, 20, 20),
+            new THREE.MeshStandardMaterial({
+                color: colorCabeza,
+                emissive: colorCabeza,
+                emissiveIntensity: 0.9
+            })
+        );
+        scene.add(this.cabeza);
+    }
+
+    reiniciar(x0, y0, z0) {
+        this.x = x0; this.y = y0; this.z = z0;
+        this.n = 0;
+        this.geom.setDrawRange(0, 0);
+    }
+
+    paso() {
+        [this.x, this.y, this.z] = pasoRK4(this.x, this.y, this.z);
+        if (this.n < MAX_PUNTOS) {
+            const i = this.n * 3;
+            this.pos[i] = this.x; this.pos[i + 1] = this.y; this.pos[i + 2] = this.z;
+            this.n++;
+        } else {
+            this.pos.copyWithin(0, 3);
+            const i = (MAX_PUNTOS - 1) * 3;
+            this.pos[i] = this.x; this.pos[i + 1] = this.y; this.pos[i + 2] = this.z;
+        }
+    }
+
+    // Recalcula el gradiente cola→frente y sube los buffers a la GPU
+    refrescar() {
+        const n = this.n;
+        const tmp = new THREE.Color();
+        for (let i = 0; i < n; i++) {
+            const t = n > 1 ? i / (n - 1) : 1; // 0 = cola, 1 = frente
+            tmp.copy(this.colorCola).lerp(this.colorFrente, t);
+            // La cola se apaga hacia el fondo
+            const brillo = 0.15 + 0.85 * t * t;
+            const j = i * 3;
+            this.col[j] = tmp.r * brillo;
+            this.col[j + 1] = tmp.g * brillo;
+            this.col[j + 2] = tmp.b * brillo;
+        }
+        this.geom.setDrawRange(0, n);
+        this.geom.attributes.position.needsUpdate = true;
+        this.geom.attributes.color.needsUpdate = true;
+        this.cabeza.position.set(this.x, this.y, this.z);
+    }
+
+    setVisible(v) {
+        this.linea.visible = v;
+        this.cabeza.visible = v;
+    }
+}
+
+// Órbita principal: gradiente azul profundo → cian
+const orbita = new Orbita(0xffcc00, 0x00e5ff, 0x1a2a8a, 1, 1, 1);
+
+// Órbita gemela (efecto mariposa): violeta → magenta, apagada al inicio
+const gemela = new Orbita(0xff44dd, 0xff44dd, 0x55107a, 1.0001, 1, 1);
+gemela.setVisible(false);
+let mariposaActiva = false;
+
+// ---------- CONTROLES DE UI ----------
+const $ = id => document.getElementById(id);
+
+function enlazarSlider(idSlider, idValor, decimales, fn) {
+    $(idSlider).addEventListener('input', e => {
+        const v = parseFloat(e.target.value);
+        $(idValor).textContent = v.toFixed(decimales);
+        fn(v);
+    });
+}
+enlazarSlider('s-sigma', 'v-sigma', 1, v => { sigma = v; });
+enlazarSlider('s-rho', 'v-rho', 1, v => { rho = v; actualizarPuntosFijos(); });
+enlazarSlider('s-beta', 'v-beta', 2, v => { beta = v; actualizarPuntosFijos(); });
+enlazarSlider('s-vel', 'v-vel', 0, v => { pasosPorFrame = v; });
+
+let pausado = false;
+$('btn-pausa').addEventListener('click', () => {
+    pausado = !pausado;
+    $('btn-pausa').textContent = pausado ? '▶ Reanudar' : '⏸ Pausar';
+});
+
+function condicionAleatoria() {
+    return [
+        (Math.random() - 0.5) * 20,
+        (Math.random() - 0.5) * 20,
+        Math.random() * 30 + 5
+    ];
+}
+
+$('btn-reset').addEventListener('click', () => {
+    const [x0, y0, z0] = condicionAleatoria();
+    orbita.reiniciar(x0, y0, z0);
+    gemela.reiniciar(x0 + 1e-4, y0, z0); // misma semilla, perturbación mínima
+});
+
+$('btn-mariposa').addEventListener('click', () => {
+    mariposaActiva = !mariposaActiva;
+    $('btn-mariposa').classList.toggle('activo', mariposaActiva);
+    $('divergencia').style.display = mariposaActiva ? 'block' : 'none';
+    gemela.setVisible(mariposaActiva);
+    if (mariposaActiva) {
+        // La gemela nace donde está la principal, desplazada 0.0001 en x
+        gemela.reiniciar(orbita.x + 1e-4, orbita.y, orbita.z);
+    }
+});
+
+// ---------- BUCLE PRINCIPAL ----------
+const elDist = $('dist');
+
+function animate() {
+    requestAnimationFrame(animate);
+
+    if (!pausado) {
+        for (let i = 0; i < pasosPorFrame; i++) {
+            orbita.paso();
+            if (mariposaActiva) gemela.paso();
+        }
+        orbita.refrescar();
+        if (mariposaActiva) {
+            gemela.refrescar();
+            const d = Math.hypot(
+                orbita.x - gemela.x,
+                orbita.y - gemela.y,
+                orbita.z - gemela.z
+            );
+            elDist.textContent = d < 100 ? d.toFixed(4) : d.toFixed(1);
+        }
+    }
+
+    controls.update();
+    renderer.render(scene, camera);
+}
+animate();
+
+// ---------- REDIMENSIONAR ----------
+addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+});
+
+console.log('🌀 Atractor de Lorenz listo. Prueba el botón 🦋 y observa la divergencia.');
+</script>
+</body>
+</html>
